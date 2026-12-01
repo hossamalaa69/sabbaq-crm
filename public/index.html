@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>AI Tutor · Sales CRM</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Login popup -->
+  <div id="login" class="overlay" hidden>
+    <form id="loginForm" class="dialog login" autocomplete="on">
+      <h2>Sign in</h2>
+      <p class="muted">AI Tutor · Sales CRM</p>
+      <label>Username <input name="user" autocomplete="username" required autofocus></label>
+      <label>Password <input name="pass" type="password" autocomplete="current-password" required></label>
+      <label>Your name <span class="muted">(shown in the activity log)</span>
+        <input name="who" placeholder="e.g. Hossam" maxlength="60" required>
+      </label>
+      <p id="loginError" class="error" hidden></p>
+      <button class="btn primary" type="submit">Sign in</button>
+    </form>
+  </div>
+
+  <div id="app" hidden>
+    <header class="topbar">
+      <div>
+        <h1>Sales CRM <span class="muted">· Private Teachers</span></h1>
+      </div>
+      <div class="topbar-right">
+        <span id="live" class="live" title="Data refreshes automatically every 10 seconds"><i></i><span>Live</span></span>
+        <span id="whoami" class="muted"></span>
+        <button id="logout" class="btn ghost">Log out</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="kpis" class="kpis" aria-label="Key numbers"></section>
+
+      <section class="grid3">
+        <div class="card">
+          <h3>Pipeline rates <span class="muted">% of all clients</span></h3>
+          <div id="rates" class="bars"></div>
+        </div>
+        <div class="card">
+          <h3>Clients by status</h3>
+          <div id="statusChart" class="bars"></div>
+        </div>
+        <div class="card">
+          <h3>Meetings</h3>
+          <div id="meetings" class="list"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="table-head">
+          <h3>Clients <span id="count" class="muted"></span></h3>
+          <div class="filters">
+            <input id="q" type="search" placeholder="Search name, phone, notes…">
+            <select id="fStatus"><option value="">All statuses</option></select>
+            <select id="fCity"><option value="">All cities</option></select>
+            <button id="addBtn" class="btn primary">+ Add client</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="table">
+            <thead>
+              <tr>
+                <th data-sort="name">Client</th>
+                <th data-sort="city">City</th>
+                <th>Contact</th>
+                <th data-sort="status">Status</th>
+                <th data-sort="meetingAt">Meeting</th>
+                <th>Notes / Result</th>
+                <th data-sort="updatedAt">Last update</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <nav id="pager" class="pager" aria-label="Clients pages">
+          <span id="pageInfo" class="muted"></span>
+          <span class="spacer"></span>
+          <label class="muted">Rows per page
+            <select id="pageSize"><option>10</option><option>20</option><option>50</option><option value="0">All</option></select>
+          </label>
+          <button id="prevPage" class="btn small" aria-label="Previous page">‹ Prev</button>
+          <span id="pageNums" class="page-nums"></span>
+          <button id="nextPage" class="btn small" aria-label="Next page">Next ›</button>
+        </nav>
+      </section>
+
+      <section class="card">
+        <h3>Activity log</h3>
+        <ol id="activity" class="activity"></ol>
+      </section>
+    </main>
+  </div>
+
+  <!-- Edit / add client -->
+  <div id="editor" class="overlay" hidden>
+    <form id="editForm" class="dialog">
+      <h2 id="editTitle">Edit client</h2>
+      <div class="form-grid">
+        <label class="span2">Name <input name="name" required maxlength="200"></label>
+        <label>City <input name="city" placeholder="Riyadh - Online"></label>
+        <label>Phone <input name="phone" placeholder="+9665…"></label>
+        <label>Status <select name="status"></select></label>
+        <label>Meeting date &amp; time <input name="meetingAt" type="datetime-local"></label>
+        <label class="span2">Notes <textarea name="notes" rows="3"></textarea></label>
+        <label class="span2">Result <input name="result" placeholder="e.g. Client didn't attend"></label>
+      </div>
+      <p id="editError" class="error" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="deleteBtn" class="btn danger">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "sales-crm",
+  "private": true,
+  "version": "1.0.0",
+  "description": "One-page sales CRM for AI Tutor (Vercel + GitHub Gist storage)",
+  "scripts": {
+    "dev": "node dev-server.js"
+  },
+  "engines": { "node": ">=18" }
+}
