@@ -350,21 +350,36 @@ $('#pageSize').addEventListener('change', (e) => {
   toFirstPage();
 });
 
+const rowClient = (el) => state.data.clients.find((x) => x.id === el.closest('tr').dataset.id);
+
+// Status dropdown: save as soon as a new option is picked.
 $('#table tbody').addEventListener('change', (e) => {
-  const el = e.target.closest('[data-field]');
+  const el = e.target.closest('[data-field="status"]');
   if (!el) return;
-  const id = el.closest('tr').dataset.id;
-  const c = state.data.clients.find((x) => x.id === id);
-  const field = el.dataset.field;
-  if (field === 'status' && el.value === 'Scheduled' && !c.meetingAt) {
+  const c = rowClient(el);
+  if (el.value === 'Scheduled' && !c.meetingAt) {
     // A scheduled meeting needs a date: ask for it in the editor.
     openEditor(c, { status: 'Scheduled' }, 'meetingAt');
     return;
   }
-  const changes = { [field]: el.value };
-  if (field === 'meetingAt' && el.value && ['New', 'Contacted'].includes(c.status)) changes.status = 'Scheduled';
   el.blur();
-  mutate({ action: 'update', id, changes }, 'Saved');
+  mutate({ action: 'update', id: c.id, changes: { status: el.value } }, 'Saved');
+});
+
+// Meeting date/time: browsers fire "change" on every picker click / keystroke once the
+// field has a value, so only save when the user leaves the field (or presses Enter).
+$('#table tbody').addEventListener('focusout', (e) => {
+  const el = e.target.closest('[data-field="meetingAt"]');
+  if (!el) return;
+  const c = rowClient(el);
+  if (!c || el.value === (c.meetingAt || '')) return;
+  if (!el.value && el.validity.badInput) return; // half-typed date: wait until it's complete
+  const changes = { meetingAt: el.value };
+  if (el.value && ['New', 'Contacted'].includes(c.status)) changes.status = 'Scheduled';
+  mutate({ action: 'update', id: c.id, changes }, 'Saved');
+});
+$('#table tbody').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('[data-field="meetingAt"]')) e.target.blur();
 });
 $('#table tbody').addEventListener('click', (e) => {
   if (!e.target.closest('[data-edit]')) return;
