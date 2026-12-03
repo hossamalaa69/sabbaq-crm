@@ -4,6 +4,7 @@
 // Every request must carry the header  x-auth: base64("user:password")
 const crypto = require('crypto');
 const store = require('../lib/store');
+const { normalizePhone, phoneKey } = require('../lib/phone');
 
 const USER = process.env.APP_USER || 'sabbaq';
 const PASS = process.env.APP_PASSWORD || 'sabbaq-pwd';
@@ -58,6 +59,14 @@ function describe(before, after) {
   return parts.join(', ');
 }
 
+// Another client that already has this phone number (ignoring formatting), if any
+function findDuplicate(clients, phone, exceptId) {
+  const key = phoneKey(phone);
+  return key ? clients.find((x) => x.id !== exceptId && phoneKey(x.phone) === key) : null;
+}
+const duplicateError = (res, dup) =>
+  res.status(409).json({ error: `This number already exists for client "${dup.name}"`, field: 'phone' });
+
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (!authorized(req)) return res.status(401).json({ error: 'Wrong username or password' });
@@ -75,8 +84,14 @@ module.exports = async function handler(req, res) {
     if (body.action === 'update') {
       const c = data.clients.find((x) => x.id === body.id);
       if (!c) return res.status(404).json({ error: 'Client not found (it may have been deleted)' });
+      const changes = clean(body.changes || {});
+      if ('phone' in changes) {
+        changes.phone = normalizePhone(changes.phone);
+        const dup = changes.phone !== c.phone && findDuplicate(data.clients, changes.phone, c.id);
+        if (dup) return duplicateError(res, dup);
+      }
       const before = { ...c };
-      Object.assign(c, clean(body.changes || {}));
+      Object.assign(c, changes);
       const what = describe(before, c);
       if (!what) return res.status(200).json(data); // nothing changed
       c.updatedAt = now;
@@ -84,7 +99,10 @@ module.exports = async function handler(req, res) {
       text = `${c.name}: ${what}`;
     } else if (body.action === 'add') {
       const fields = clean({ status: 'New', city: '', phone: '', meetingAt: '', notes: '', result: '', ...(body.client || {}) });
-      if (!fields.name) return res.status(400).json({ error: 'Name is required' });
+      if (!fields.name) return res.status(400).json({ error: 'Name is required', field: 'name' });
+      fields.phone = normalizePhone(fields.phone);
+      const dup = findDuplicate(data.clients, fields.phone);
+      if (dup) return duplicateError(res, dup);
       const c = { id: 'c' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex'), ...fields, updatedAt: now, updatedBy: by };
       data.clients.push(c);
       text = `Added client ${c.name}`;

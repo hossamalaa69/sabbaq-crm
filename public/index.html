@@ -106,7 +106,8 @@
       <div class="form-grid">
         <label class="span2">Name <input name="name" required maxlength="200"></label>
         <label>City <input name="city" placeholder="Riyadh - Online"></label>
-        <label>Phone <input name="phone" placeholder="+9665…"></label>
+        <label>Phone <input name="phone" placeholder="05xxxxxxxx or +9665…" aria-describedby="phoneError">
+          <small id="phoneError" class="field-error" role="alert" hidden></small></label>
         <label>Status <select name="status"></select></label>
         <label>Meeting date &amp; time <input name="meetingAt" type="datetime-local"></label>
         <label class="span2">Notes <textarea name="notes" rows="3"></textarea></label>

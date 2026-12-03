@@ -40,7 +40,7 @@ async function api(method, body, token = auth.token) {
   });
   const json = await res.json().catch(() => ({}));
   if (res.status === 401) { showLogin('Session expired — please sign in again.'); throw new Error('unauthorized'); }
-  if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(json.error || `Request failed (${res.status})`), { field: json.field });
   return json;
 }
 
@@ -123,14 +123,16 @@ function updateLive() {
 }
 setInterval(() => state.data && updateLive(), 1000);
 
-async function mutate(body, okMsg) {
+// onFieldError(field, message): lets the edit form show a server error under the right input
+async function mutate(body, okMsg, onFieldError) {
   try {
     const data = await api('POST', body);
     apply(data, false);
     if (okMsg) toast(okMsg);
     return true;
   } catch (e) {
-    if (e.message !== 'unauthorized') toast(e.message, true);
+    if (e.field && onFieldError) onFieldError(e.field, e.message);
+    else if (e.message !== 'unauthorized') toast(e.message, true);
     render(); // revert any inline control to the stored value
     return false;
   }
@@ -161,6 +163,20 @@ function toast(msg, err) {
   toast.t = setTimeout(() => (t.hidden = true), err ? 5000 : 2200);
 }
 const isMeetingBooked = (c) => Boolean(c.meetingAt);
+// Same rules as lib/phone.js on the server: 0501234567 / 966501234567 / +966 50 123 4567 are one number
+function normalizePhone(raw) {
+  let p = String(raw || '').trim().replace(/[\s\-().]/g, '');
+  if (!p) return '';
+  if (p.startsWith('00')) p = '+' + p.slice(2);
+  if (/^05\d{8}$/.test(p)) return '+966' + p.slice(1);
+  if (/^5\d{8}$/.test(p)) return '+966' + p;
+  if (/^9665\d{8}$/.test(p)) return '+' + p;
+  if (/^01\d{9}$/.test(p)) return '+20' + p.slice(1);
+  if (/^1\d{9}$/.test(p)) return '+20' + p;
+  if (/^20 ?1\d{9}$/.test(p)) return '+' + p;
+  return p;
+}
+const phoneKey = (raw) => normalizePhone(raw).replace(/\D/g, '');
 const citiesOf = (c) => (c.city || '').split('-').map((s) => s.trim()).filter(Boolean);
 
 // ---------- rendering ----------
@@ -315,7 +331,8 @@ function renderTable(changedIds = []) {
       <td>${esc(c.city)}</td>
       <td class="contact">${phoneLinks(c.phone)}</td>
       <td><select class="status-select" data-field="status" style="--c:${COLOR[c.status] || '#999'}" aria-label="Status">${opts(c.status)}</select></td>
-      <td><input type="datetime-local" data-field="meetingAt" value="${esc(c.meetingAt)}" aria-label="Meeting date and time"></td>
+      <td class="meeting-cell">${c.meetingAt ? `<span class="when">${esc(fmtDate(c.meetingAt))}</span>` : '<span class="muted">—</span>'}
+        <button class="btn small" data-meeting aria-label="${c.meetingAt ? 'Change' : 'Set'} meeting for ${esc(c.name)}">${c.meetingAt ? 'Change' : 'Set'}</button></td>
       <td class="notes">${c.result ? `<div class="result">${esc(c.result)}</div>` : ''}${c.notes ? `<div class="note">${esc(c.notes)}</div>` : ''}</td>
       <td class="updated" title="${esc(new Date(c.updatedAt).toLocaleString('en-GB'))}">${esc(ago(c.updatedAt))}<br>by ${esc(c.updatedBy || '—')}</td>
       <td><button class="btn small" data-edit>Edit</button></td>
@@ -366,24 +383,11 @@ $('#table tbody').addEventListener('change', (e) => {
   mutate({ action: 'update', id: c.id, changes: { status: el.value } }, 'Saved');
 });
 
-// Meeting date/time: browsers fire "change" on every picker click / keystroke once the
-// field has a value, so only save when the user leaves the field (or presses Enter).
-$('#table tbody').addEventListener('focusout', (e) => {
-  const el = e.target.closest('[data-field="meetingAt"]');
-  if (!el) return;
-  const c = rowClient(el);
-  if (!c || el.value === (c.meetingAt || '')) return;
-  if (!el.value && el.validity.badInput) return; // half-typed date: wait until it's complete
-  const changes = { meetingAt: el.value };
-  if (el.value && ['New', 'Contacted'].includes(c.status)) changes.status = 'Scheduled';
-  mutate({ action: 'update', id: c.id, changes }, 'Saved');
-});
-$('#table tbody').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.matches('[data-field="meetingAt"]')) e.target.blur();
-});
+// Meeting date/time is edited in the dialog (explicit Save button). Editing it inline breaks on
+// some browsers (e.g. Chrome on Linux opens the picker as a separate window and steals focus).
 $('#table tbody').addEventListener('click', (e) => {
-  if (!e.target.closest('[data-edit]')) return;
-  openEditor(state.data.clients.find((c) => c.id === e.target.closest('tr').dataset.id));
+  if (e.target.closest('[data-meeting]')) return openEditor(rowClient(e.target), {}, 'meetingAt');
+  if (e.target.closest('[data-edit]')) openEditor(rowClient(e.target));
 });
 
 // ---------- editor ----------
@@ -396,10 +400,26 @@ function openEditor(client, preset = {}, focusField = 'name') {
   $('#editTitle').textContent = client ? `Edit · ${client.name}` : 'Add client';
   $('#deleteBtn').hidden = !client;
   $('#editError').hidden = true;
+  clearFieldError('phone');
   for (const k of ['name', 'city', 'phone', 'status', 'meetingAt', 'notes', 'result']) editForm[k].value = c[k] || '';
   $('#editor').hidden = false;
   editForm[focusField].focus();
 }
+function showFieldError(field, message) {
+  const input = editForm[field];
+  const box = $(`#${field}Error`);
+  if (!input || !box) { $('#editError').hidden = false; $('#editError').textContent = message; return; }
+  input.setAttribute('aria-invalid', 'true');
+  box.textContent = message;
+  box.hidden = false;
+  input.focus();
+}
+function clearFieldError(field) {
+  editForm[field].removeAttribute('aria-invalid');
+  $(`#${field}Error`).hidden = true;
+}
+editForm.phone.addEventListener('input', () => clearFieldError('phone'));
+
 function closeEditor() { $('#editor').hidden = true; state.editing = null; render(); }
 
 $('#addBtn').addEventListener('click', () => openEditor(null));
@@ -419,11 +439,19 @@ editForm.addEventListener('submit', async (e) => {
     name: f.name.value, city: f.city.value, phone: f.phone.value,
     status: f.status.value, meetingAt: f.meetingAt.value, notes: f.notes.value, result: f.result.value,
   };
+  const before = state.data.clients.find((c) => c.id === state.editing);
+  // Refuse a phone number that another client already has (the server checks again on save)
+  const key = phoneKey(fields.phone);
+  const dup = key && (!before || phoneKey(before.phone) !== key) && state.data.clients.find((c) => c.id !== state.editing && phoneKey(c.phone) === key);
+  if (dup) return showFieldError('phone', `This number already exists for client "${dup.name}"`);
+  if (fields.meetingAt && fields.meetingAt !== (before && before.meetingAt) && ['New', 'Contacted'].includes(fields.status)) {
+    fields.status = 'Scheduled'; // booking a meeting moves the client to Scheduled
+  }
   const btn = f.querySelector('[type=submit]');
   btn.disabled = true;
   const ok = state.editing
-    ? await mutate({ action: 'update', id: state.editing, changes: fields }, 'Saved')
-    : await mutate({ action: 'add', client: fields }, 'Client added');
+    ? await mutate({ action: 'update', id: state.editing, changes: fields }, 'Saved', showFieldError)
+    : await mutate({ action: 'add', client: fields }, 'Client added', showFieldError);
   btn.disabled = false;
   if (ok) closeEditor();
 });
